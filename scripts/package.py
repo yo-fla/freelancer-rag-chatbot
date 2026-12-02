@@ -7,7 +7,7 @@ def main():
     target = root / "dist" / "lambda.zip"
     target.parent.mkdir(exist_ok=True)
     with ZipFile(target, "w", ZIP_DEFLATED) as archive:
-        for filename in ["lambda_function.py", "index.html"]:
+        for filename in ["lambda_function.py", "rag.py", "index.html"]:
             archive.write(root / filename, filename)
     print(f"Created {target} ({target.stat().st_size} bytes)")
 
