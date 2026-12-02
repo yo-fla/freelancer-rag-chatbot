@@ -1,36 +1,100 @@
 <!doctype html>
 <html lang="ko">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>프리랜서 챗봇 12주차 실행 확인</title>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>프리랜서 안내 챗봇</title>
 <style>
-body{font-family:Arial,'Malgun Gothic',sans-serif;max-width:850px;margin:48px auto;padding:0 24px;color:#172b3a;background:#f5f7f9}
-main{background:white;padding:30px;border:1px solid #d6dde3;border-radius:8px}h1{font-size:25px}h2{font-size:18px;margin-top:28px}p{line-height:1.65;color:#405264}
-button{padding:10px 16px;margin-right:8px;border:1px solid #38556a;background:white;border-radius:4px;cursor:pointer;font-size:14px}button:hover{background:#eef4f8}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f6;padding:18px;line-height:1.6;font-size:14px}small{color:#596b79}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#243442;font-family:Arial,'Malgun Gothic',sans-serif}
+main{max-width:820px;margin:36px auto;padding:26px;background:#fff;border:1px solid #dce2e8;border-radius:8px}
+h1{font-size:25px;margin:10px 0 12px}p{line-height:1.6}.muted{color:#607080;font-size:13px}
+.examples{display:flex;flex-wrap:wrap;gap:7px;margin:20px 0}button{font:inherit;cursor:pointer;border:1px solid #b5c3ce;background:#fff;border-radius:5px;padding:9px 12px}
+.examples button{font-size:13px}button:hover{background:#edf3f7}button:disabled{cursor:wait;opacity:.6}
+.message{margin:16px 0;padding:16px;border:1px solid #dce2e8;border-radius:6px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.question{background:#eff5fa}.label{font-size:12px;color:#607080;margin-bottom:7px}.answer-text{margin:0}
+.sources{margin-top:16px;padding-top:12px;border-top:1px solid #e0e5e9}.sources strong{font-size:13px}.source{margin-top:10px}
+.source a{color:#235a85;font-size:13px}.source blockquote{font-size:12px;color:#4c5e6b;margin:6px 0;padding-left:10px;border-left:2px solid #c8d5df;white-space:pre-wrap}
+form{margin-top:24px}textarea{width:100%;resize:vertical;min-height:90px;padding:12px;border:1px solid #a8b8c5;border-radius:5px;font:inherit;line-height:1.5}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}.send{background:#294e6c;color:#fff;border-color:#294e6c}.send:hover{background:#203e57}
+#status{min-height:22px;margin:10px 0;color:#596e7c;font-size:13px}a{color:#235a85}
+@media(max-width:600px){main{margin:0;padding:20px 16px;border:0;border-radius:0}h1{font-size:23px}.examples{gap:6px}}
 </style>
+</head>
+<body>
 <main>
-<small>클라우드 아키텍처 · 12주차</small>
-<h1>프리랜서 챗봇 기본 실행 확인</h1>
-<p>API Gateway → Lambda → DynamoDB 연결을 확인하는 테스트 앱입니다.<br>표시되는 프리랜서 일정은 과제용 가상 데이터입니다.</p>
-<button id="health">서버 상태 확인</button><button id="availability">의뢰 가능 일정 조회</button>
-<h2 id="heading">실행 결과</h2>
-<pre id="result">위 버튼을 눌러 테스트하세요.</pre>
-<small id="checked"></small>
-<p>S3에는 소개서와 FAQ 샘플 문서를 보관합니다.<br>문서 검색과 AI 답변 기능은 이후 RAG 구현 단계에서 연결합니다.</p>
+<div class="muted">클라우드 아키텍처 13주차</div>
+<h1>프리랜서 안내 챗봇</h1>
+<p>제공 서비스, 작업 절차와 의뢰 가능 일정을 물어보세요.<br><span class="muted">과제용 가상 프리랜서의 소개서, FAQ와 일정을 기준으로 답변합니다.</span></p>
+<div class="examples">
+<button type="button" data-question="어떤 업무를 의뢰할 수 있나요?">제공 서비스</button>
+<button type="button" data-question="견적은 어떻게 정해지나요?">견적 안내</button>
+<button type="button" data-question="언제부터 작업을 시작할 수 있나요?">의뢰 가능 일정</button>
+<button type="button" data-question="취소하면 환불 비율은 몇 퍼센트인가요?">환불 비율</button>
+</div>
+<section id="messages" aria-live="polite"></section>
+<form id="form">
+<label for="question">질문</label>
+<textarea id="question" maxlength="600" required placeholder="질문을 입력해 주세요."></textarea>
+<div class="actions"><span class="muted">최대 600자</span><button class="send" id="send" type="submit">질문하기</button></div>
+</form>
+<div id="status" role="status"></div>
+<div class="muted">근거가 있는 답변에는 출처와 해당 문장을 함께 표시합니다.</div>
 </main>
 <script>
-async function check(path){
- const output=document.getElementById('result');
- output.textContent='확인 중...';
- try{
-  const response=await fetch(path,{cache:'no-store'});
-  const data=await response.json();
-  document.getElementById('heading').textContent='GET '+path+' · HTTP '+response.status;
-  output.textContent=JSON.stringify(data,null,2);
-  document.getElementById('checked').textContent='확인 시각: '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국 시간)';
- }catch(error){output.textContent='요청에 실패했습니다. 연결 상태를 확인해 주세요.';}
+const messages=document.getElementById('messages');
+const input=document.getElementById('question');
+const send=document.getElementById('send');
+const status=document.getElementById('status');
+let busy=false;
+function message(label,text,kind){
+ const card=document.createElement('article');card.className='message '+(kind||'');
+ const title=document.createElement('div');title.className='label';title.textContent=label;
+ const body=document.createElement('p');body.className='answer-text';body.textContent=text;
+ card.append(title,body);messages.append(card);return card;
 }
-document.getElementById('health').addEventListener('click',()=>check('/health'));
-document.getElementById('availability').addEventListener('click',()=>check('/availability'));
+function showSources(card,sources){
+ if(!sources.length)return;
+ const box=document.createElement('div');box.className='sources';
+ const heading=document.createElement('strong');heading.textContent='출처';box.append(heading);
+ for(const source of sources){
+  const item=document.createElement('div');item.className='source';
+  if(source.url&&/^\/sources\/(profile|faq)\.txt$/.test(source.url)){
+   const link=document.createElement('a');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title+' 원문';item.append(link);
+  }else{const title=document.createElement('div');title.textContent=source.title;item.append(title);}
+  const excerpt=document.createElement('blockquote');excerpt.textContent=source.excerpt;item.append(excerpt);
+  if(source.observedAt){const checked=document.createElement('div');checked.className='muted';checked.textContent='조회 시각: '+source.observedAt;item.append(checked);}
+  box.append(item);
+ }
+ card.append(box);
+}
+async function request(path,options){
+ const response=await fetch(path,{cache:'no-store',...options});
+ let data;try{data=await response.json();}catch{throw new Error('서버 응답을 확인하지 못했습니다. 잠시 후 다시 질문해 주세요.');}
+ if(!response.ok)throw new Error(data.message||'요청을 처리하지 못했습니다.');
+ return data;
+}
+async function ask(question){
+ if(busy||!question.trim())return;
+ busy=true;send.disabled=true;input.value='';message('질문',question,'question');
+ status.textContent='자료를 찾고 있습니다. 첫 질문은 조금 더 걸릴 수 있습니다.';
+ try{
+  const submitted=await request('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question})});
+  const started=Date.now();let answer;
+  while(Date.now()-started<160000){
+   await new Promise(resolve=>setTimeout(resolve,2500));
+   const data=await request('/jobs/'+submitted.jobId);
+   if(data.status==='done'){answer=data;break;}
+   if(data.status==='failed')throw new Error(data.message);
+  }
+  if(!answer)throw new Error('답변 준비가 지연되고 있습니다. 잠시 후 다시 질문해 주세요.');
+  const card=message('답변',answer.answer);showSources(card,answer.sources||[]);
+  status.textContent='';
+ }catch(error){status.textContent=error.message;}
+ finally{busy=false;send.disabled=false;}
+}
+document.getElementById('form').addEventListener('submit',event=>{event.preventDefault();ask(input.value);});
+document.querySelectorAll('[data-question]').forEach(button=>button.addEventListener('click',()=>ask(button.dataset.question)));
 </script>
+</body>
 </html>
 
